@@ -66,7 +66,7 @@ Display facial animations on the robot's LCD.
 	ros2 service call /display_emotion pixelbot_msgs/DisplayEmotion "desired_emotion: 'happy'"
     ```
 
-    Available emotions: "happy", "angry", "sad", "surprise".
+    Available emotions: "happy", "angry", "sad", "surprise", "love" (beating heart eyes), "stars" (spinning star eyes), "wink", "laugh" (bouncing closed ^ ^ eyes).
 
 
 ## Bugs & Feature Requests

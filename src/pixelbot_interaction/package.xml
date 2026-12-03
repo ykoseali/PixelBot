@@ -8,6 +8,7 @@
   <license>MIT</license>
 
   <depend>std_msgs</depend>
+  <depend>std_srvs</depend>
   <exec_depend>pixelbot_msgs</exec_depend>
 
   <exec_depend>ros2launch</exec_depend>

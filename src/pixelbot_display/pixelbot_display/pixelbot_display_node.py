@@ -57,13 +57,41 @@ class Display(Node):
                                                      np.full(150, 0.2*self.HEIGHT),
                                                      np.linspace(0.2*self.HEIGHT, -0.2*self.HEIGHT, num=30)))
 
-        self.ANIMATION_LENGTHS = {"blinking": len(self.BLINKING_ANIMATION_EYES_HEIGHT), 
-                                  "surprise": len(self.SURPRISED_ANIMATION_EYES_RADIUS), 
+        # --- Extra faces (love, stars, wink, laugh) ---
+        self.HEART_COLOR = (230, 30, 80)
+        self.STAR_COLOR = (255, 190, 0)
+
+        # Love: heart eyes pop in, beat 7 times, then shrink away
+        heartbeat = np.concatenate((np.linspace(1.0, 1.15, num=8), np.linspace(1.15, 1.0, num=12)))
+        self.LOVE_ANIMATION_SCALE = np.concatenate((np.linspace(0.3, 1.0, num=15),
+                                                    np.tile(heartbeat, 7),
+                                                    np.linspace(1.0, 0.3, num=15)))
+
+        # Stars: star eyes grow in while spinning, then shrink away
+        self.STARS_ANIMATION_SCALE = np.concatenate((np.linspace(0.2, 1.0, num=20),
+                                                     np.full(130, 1.0),
+                                                     np.linspace(1.0, 0.2, num=20)))
+        self.STARS_ANIMATION_ANGLE = np.linspace(0, 2*np.pi, num=len(self.STARS_ANIMATION_SCALE))
+
+        # Wink: one eye closes, stays closed, then reopens
+        self.WINK_ANIMATION_EYE_HEIGHT = np.concatenate((np.linspace(self.EYE_RADIUS, 0, num=8),
+                                                         np.full(70, 0.0),
+                                                         np.linspace(0, self.EYE_RADIUS, num=8)))
+
+        # Laugh: closed smiling eyes (^ ^) bouncing up and down
+        self.LAUGH_ANIMATION_OFFSET = 0.06*self.HEIGHT*np.abs(np.sin(np.linspace(0, 6*np.pi, num=150)))
+
+        self.ANIMATION_LENGTHS = {"blinking": len(self.BLINKING_ANIMATION_EYES_HEIGHT),
+                                  "surprise": len(self.SURPRISED_ANIMATION_EYES_RADIUS),
                                   "happy": len(self.SLIDING_ELLIPSE_POSITION),
-                                  "sad": len(self.SLIDING_ELLIPSE_POSITION), 
-                                  "angry": len(self.SLIDING_RECT_POSITION)}
-        
-        self.AVAILABLE_EMOTIONS = ["surprise", "happy", "sad", "angry"]
+                                  "sad": len(self.SLIDING_ELLIPSE_POSITION),
+                                  "angry": len(self.SLIDING_RECT_POSITION),
+                                  "love": len(self.LOVE_ANIMATION_SCALE),
+                                  "stars": len(self.STARS_ANIMATION_SCALE),
+                                  "wink": len(self.WINK_ANIMATION_EYE_HEIGHT),
+                                  "laugh": len(self.LAUGH_ANIMATION_OFFSET)}
+
+        self.AVAILABLE_EMOTIONS = ["surprise", "happy", "sad", "angry", "love", "stars", "wink", "laugh"]
 
         # General purpose variables
         self.should_display = True
@@ -227,6 +255,108 @@ class Display(Node):
         self.window.blit(right_eye_rectangular_surface, right_eye_rect)
         self.window.blit(left_eye_rectangular_surface, left_eye_rect)
 
+    def round_eye(self, center, height=None):
+        """
+        Draw a normal round black eye, optionally squashed to a given height.
+        """
+
+        eye = pygame.Rect(0, 0, 0, 0)
+        eye.size = (self.EYE_RADIUS, self.EYE_RADIUS if height is None else height)
+        eye.center = center
+        pygame.draw.ellipse(self.window, "black", eye)
+
+    def closed_eye(self, center):
+        """
+        Draw a closed smiling eye shaped like an upside-down U (^).
+        A black ellipse is partly covered by a wider white ellipse below it,
+        leaving only the top arch visible.
+        """
+
+        eye = pygame.Rect(0, 0, 0, 0)
+        eye.size = (self.EYE_RADIUS, 0.6*self.EYE_RADIUS)
+        eye.center = center
+        pygame.draw.ellipse(self.window, "black", eye)
+
+        cover = pygame.Rect(0, 0, 0, 0)
+        cover.size = (1.3*self.EYE_RADIUS, 0.6*self.EYE_RADIUS)
+        cover.center = (center[0], center[1] + 0.15*self.EYE_RADIUS)
+
+        # Only paint the white cover over this eye's half of the screen,
+        # so it never erases part of the other eye
+        self.window.set_clip(pygame.Rect(center[0] - 0.25*self.WIDTH, 0, 0.5*self.WIDTH, self.HEIGHT))
+        pygame.draw.ellipse(self.window, "white", cover)
+        self.window.set_clip(None)
+
+    def heart_points(self, center, width):
+        """
+        Return the polygon points of a heart of the given width.
+        """
+
+        t = np.linspace(0, 2*np.pi, num=80)
+        x = 16*np.sin(t)**3
+        y = 13*np.cos(t) - 5*np.cos(2*t) - 2*np.cos(3*t) - np.cos(4*t)
+        scale = width / 32.0
+
+        # The raw heart spans y in [-17, 12]; shift it so it is centered
+        return [(center[0] + scale*xi, center[1] - scale*(yi + 2.5)) for xi, yi in zip(x, y)]
+
+    def star_points(self, center, outer_radius, angle):
+        """
+        Return the polygon points of a 5-pointed star rotated by angle (radians).
+        """
+
+        inner_radius = 0.45*outer_radius
+        points = []
+        for i in range(10):
+            radius = outer_radius if i % 2 == 0 else inner_radius
+            a = angle + i*np.pi/5 - np.pi/2
+            points.append((center[0] + radius*np.cos(a), center[1] + radius*np.sin(a)))
+
+        return points
+
+    def love(self):
+        """
+        Love animation: beating red heart eyes.
+        """
+
+        width = 0.85*self.EYE_RADIUS*self.LOVE_ANIMATION_SCALE[self.counter_animation_frame]
+        pygame.draw.polygon(self.window, self.HEART_COLOR, self.heart_points(self.RIGHT_EYE_CENTER, width))
+        pygame.draw.polygon(self.window, self.HEART_COLOR, self.heart_points(self.LEFT_EYE_CENTER, width))
+
+    def stars(self):
+        """
+        Excited animation: spinning golden star eyes.
+        """
+
+        radius = 0.48*self.EYE_RADIUS*self.STARS_ANIMATION_SCALE[self.counter_animation_frame]
+        angle = self.STARS_ANIMATION_ANGLE[self.counter_animation_frame]
+
+        # Eyes spin in opposite directions
+        pygame.draw.polygon(self.window, self.STAR_COLOR, self.star_points(self.RIGHT_EYE_CENTER, radius, angle))
+        pygame.draw.polygon(self.window, self.STAR_COLOR, self.star_points(self.LEFT_EYE_CENTER, radius, -angle))
+
+    def wink(self):
+        """
+        Wink animation: the robot's left eye closes while the right eye stays open.
+        """
+
+        self.round_eye(self.RIGHT_EYE_CENTER)
+
+        height = self.WINK_ANIMATION_EYE_HEIGHT[self.counter_animation_frame]
+        if height > 0:
+            self.round_eye(self.LEFT_EYE_CENTER, height)
+        else:
+            self.closed_eye(self.LEFT_EYE_CENTER)
+
+    def laugh(self):
+        """
+        Laugh animation: both eyes closed and smiling (^ ^), bouncing.
+        """
+
+        offset = self.LAUGH_ANIMATION_OFFSET[self.counter_animation_frame]
+        self.closed_eye((self.RIGHT_EYE_CENTER_X, self.EYES_CENTER_Y - offset))
+        self.closed_eye((self.LEFT_EYE_CENTER_X, self.EYES_CENTER_Y - offset))
+
 
     def timer_callback(self):
         """
@@ -262,6 +392,14 @@ class Display(Node):
                 self.happy_sad(sadness=True)
             elif self.current_emotion == "angry":
                 self.anger()
+            elif self.current_emotion == "love":
+                self.love()
+            elif self.current_emotion == "stars":
+                self.stars()
+            elif self.current_emotion == "wink":
+                self.wink()
+            elif self.current_emotion == "laugh":
+                self.laugh()
     
             # Update the frame counter and check for end of animation
             self.counter_animation_frame += 1
