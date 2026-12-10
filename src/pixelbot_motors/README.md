@@ -55,6 +55,13 @@ ros2 run pixelbot_motors pixelbot_motors_node
 
 Allows to control the motors of PixelBot.
 
+#### Settings
+
+At the top of [pixelbot_motors_node.py](pixelbot_motors/pixelbot_motors_node.py):
+
+* **`SERVO_TRIM`**: calibration in degrees, added to every angle sent to each servo, for a part that does not sit where it should (for example an arm that does not hang straight down at 90 degrees).
+* **`RELEASE_WHEN_RESTING`** and **`RELEASE_AFTER_SECONDS`**: servos that let go (stop receiving a signal) after resting at 90 degrees for that long, so they cannot shiver while idle. By default the two arms, which then simply hang down. They take hold again with the next move.
+
 #### Services
 
 * **`motors_movement`** ([pixelbot_msgs/MotorsMovement](https://github.com/RomainMaure/PixelBot/blob/pixelbot_v2/src/pixelbot_msgs/srv/MotorsMovement.srv))
@@ -110,6 +117,14 @@ Allows to control the motors of PixelBot.
     ```
     sudo adduser $USER dialout
     ```
+
+- **A servo shivers**: stop the PixelBot nodes and use [servo_check.py](../test_scripts/servo_check.py) to find out why, one servo at a time:
+    ```
+    python3 servo_check.py hold left_arm 90
+    ```
+    - If supporting the arm with a finger stops the shivering, the arm presses against something at that angle: find a better angle with `python3 servo_check.py trim left_arm` and set it in `SERVO_TRIM`.
+    - If the shivering follows the servo when you swap the two arm plugs on the PCA9685 (channels 0 and 1), the servo is worn: replace it. If it moves to the other arm, check the plug and wire of that channel.
+    - If every servo shivers, check the 5V motor power supply.
 
 
 ## Bugs & Feature Requests

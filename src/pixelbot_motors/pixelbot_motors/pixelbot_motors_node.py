@@ -10,6 +10,28 @@ import time
 from adafruit_servokit import ServoKit
 
 
+# ---------------------------------------------------------------------------
+# EASY-TO-EDIT SETTINGS
+# ---------------------------------------------------------------------------
+
+# Calibration, in degrees, added to every angle sent to each servo. Use it when
+# a part does not sit where it should, e.g. an arm that does not hang straight
+# down at 90 degrees, or that presses against the body and shivers there (a
+# servo horn only fits on its shaft in steps of about 17 degrees). Find the
+# right value with src/test_scripts/servo_check.py.
+SERVO_TRIM = {'right_arm': 0, 'left_arm': 0, 'right_antenna': 0, 'left_antenna': 0}
+
+# A hobby servo can shiver while it keeps holding a position. These servos let
+# go (stop receiving a signal) once they have rested at 90 degrees for
+# RELEASE_AFTER_SECONDS: the arms then simply hang down. They take hold again
+# with the next move. Add 'right_antenna' or 'left_antenna' only if the ears
+# stay upright on their own.
+RELEASE_WHEN_RESTING = ['right_arm', 'left_arm']
+RELEASE_AFTER_SECONDS = 3.0
+
+# ---------------------------------------------------------------------------
+
+
 class Motors(Node):
 
     # Defines
@@ -19,8 +41,19 @@ class Motors(Node):
                               "right_antenna": RIGHT_ANTENNA,
                               "left_antenna": LEFT_ANTENNA}
 
+    # Angle at which a servo is resting (arm hanging down, ear straight), and
+    # how far from it still counts as resting
+    REST_ANGLE = 90
+    REST_TOLERANCE = 3
+
     def __init__(self):
         super().__init__('pixelbot_motors_node')
+
+        for name in list(SERVO_TRIM) + RELEASE_WHEN_RESTING:
+            if name not in self.MOTOR_STRING_TO_DEFINE:
+                raise ValueError(f'Unknown servo "{name}" in the settings: use one of '
+                                 f'{", ".join(self.MOTOR_STRING_TO_DEFINE)}')
+        self.servo_names = {index: name for name, index in self.MOTOR_STRING_TO_DEFINE.items()}
 
         # Service to perform the desired movement of given motors
         self.motors_movement_srv = self.create_service(MotorsMovement, 'motors_movement', self.motors_movement_callback)
@@ -37,7 +70,34 @@ class Motors(Node):
         # Servokit object
         self.kit = ServoKit(channels=16)
 
-    
+        # Time and angle of the last move of each servo, to let go of resting servos
+        self.last_move = {}
+        self.release_timer = self.create_timer(0.25, self.release_resting_servos)
+
+    def set_angle(self, servo, angle):
+        """
+        Move a servo to an angle, with its calibration (SERVO_TRIM).
+
+        :param servo: Index of the servo, e.g. RIGHT_ARM.
+        :param angle: Angle in degrees, from 0 to 180.
+        """
+        trimmed = angle + SERVO_TRIM.get(self.servo_names[servo], 0)
+        self.kit.servo[servo].angle = min(180, max(0, trimmed))
+        self.last_move[servo] = (time.monotonic(), angle)
+
+    def release_resting_servos(self):
+        """Let go of the servos in RELEASE_WHEN_RESTING that have rested long enough."""
+        now = time.monotonic()
+        for name in RELEASE_WHEN_RESTING:
+            servo = self.MOTOR_STRING_TO_DEFINE[name]
+            if servo not in self.last_move:
+                continue
+            moved_at, angle = self.last_move[servo]
+            if (now - moved_at >= RELEASE_AFTER_SECONDS
+                    and abs(angle - self.REST_ANGLE) <= self.REST_TOLERANCE):
+                self.kit.servo[servo].angle = None
+                del self.last_move[servo]
+
     def motors_movement_callback(self, request, response):
         """
         Service handler performing the desired movemement
@@ -66,7 +126,7 @@ class Motors(Node):
 
         # Perform the requested movements if the arguments are valid
         for body_part, angle in zip(request.body_parts, request.angles):
-            self.kit.servo[self.MOTOR_STRING_TO_DEFINE[body_part]].angle = angle
+            self.set_angle(self.MOTOR_STRING_TO_DEFINE[body_part], angle)
 
         response.success = True
         return response
@@ -81,15 +141,15 @@ class Motors(Node):
         start_time = time.time()
 
         while time.time() - start_time < 4:
-            self.kit.servo[self.RIGHT_ARM].angle = 135
-            self.kit.servo[self.LEFT_ARM].angle = 135
+            self.set_angle(self.RIGHT_ARM, 135)
+            self.set_angle(self.LEFT_ARM, 135)
             time.sleep(0.5)
-            self.kit.servo[self.RIGHT_ARM].angle = 45
-            self.kit.servo[self.LEFT_ARM].angle = 45
+            self.set_angle(self.RIGHT_ARM, 45)
+            self.set_angle(self.LEFT_ARM, 45)
             time.sleep(0.5)
 
-        self.kit.servo[self.RIGHT_ARM].angle = 90
-        self.kit.servo[self.LEFT_ARM].angle = 90
+        self.set_angle(self.RIGHT_ARM, 90)
+        self.set_angle(self.LEFT_ARM, 90)
 
         return response
 
@@ -100,18 +160,18 @@ class Motors(Node):
         the arm is in a vertical position.
         """
         
-        self.kit.servo[self.RIGHT_ARM].angle = 165
+        self.set_angle(self.RIGHT_ARM, 165)
         time.sleep(0.5)
 
         start_time = time.time()
 
         while time.time() - start_time < 4:
-            self.kit.servo[self.RIGHT_ARM].angle = 175
+            self.set_angle(self.RIGHT_ARM, 175)
             time.sleep(0.5)
-            self.kit.servo[self.RIGHT_ARM].angle = 155
+            self.set_angle(self.RIGHT_ARM, 155)
             time.sleep(0.5)
 
-        self.kit.servo[self.RIGHT_ARM].angle = 90
+        self.set_angle(self.RIGHT_ARM, 90)
 
         return response
 
@@ -135,35 +195,35 @@ class Motors(Node):
             if request.desired_emotion == "happy":
                 start_time = time.time()
                 while time.time() - start_time < 3:
-                    self.kit.servo[self.RIGHT_ANTENNA].angle = 100
-                    self.kit.servo[self.LEFT_ANTENNA].angle = 100
+                    self.set_angle(self.RIGHT_ANTENNA, 100)
+                    self.set_angle(self.LEFT_ANTENNA, 100)
                     time.sleep(0.5)
-                    self.kit.servo[self.RIGHT_ANTENNA].angle = 80
-                    self.kit.servo[self.LEFT_ANTENNA].angle = 80
+                    self.set_angle(self.RIGHT_ANTENNA, 80)
+                    self.set_angle(self.LEFT_ANTENNA, 80)
                     time.sleep(0.5)
 
             elif request.desired_emotion == "angry":
                 start_time = time.time()
                 while time.time() - start_time < 3:
-                    self.kit.servo[self.RIGHT_ANTENNA].angle = 80
-                    self.kit.servo[self.LEFT_ANTENNA].angle = 100
+                    self.set_angle(self.RIGHT_ANTENNA, 80)
+                    self.set_angle(self.LEFT_ANTENNA, 100)
                     time.sleep(0.5)
-                    self.kit.servo[self.RIGHT_ANTENNA].angle = 100
-                    self.kit.servo[self.LEFT_ANTENNA].angle = 80
+                    self.set_angle(self.RIGHT_ANTENNA, 100)
+                    self.set_angle(self.LEFT_ANTENNA, 80)
                     time.sleep(0.5)
 
             elif request.desired_emotion == "sad":
-                self.kit.servo[self.RIGHT_ANTENNA].angle = 10
-                self.kit.servo[self.LEFT_ANTENNA].angle = 170
+                self.set_angle(self.RIGHT_ANTENNA, 10)
+                self.set_angle(self.LEFT_ANTENNA, 170)
                 time.sleep(3)
 
             elif request.desired_emotion == "surprise":
-                self.kit.servo[self.RIGHT_ANTENNA].angle = 70
-                self.kit.servo[self.LEFT_ANTENNA].angle = 110
+                self.set_angle(self.RIGHT_ANTENNA, 70)
+                self.set_angle(self.LEFT_ANTENNA, 110)
                 time.sleep(3)
 
-            self.kit.servo[self.RIGHT_ANTENNA].angle = 90
-            self.kit.servo[self.LEFT_ANTENNA].angle = 90
+            self.set_angle(self.RIGHT_ANTENNA, 90)
+            self.set_angle(self.LEFT_ANTENNA, 90)
 
         return response
 
