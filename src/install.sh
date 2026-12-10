@@ -35,6 +35,8 @@ sudo pip3 install pyttsx3
 sudo pip3 install gTTS
 sudo pip3 install playsound
 sudo pip3 install pydub
+sudo pip3 install piper-tts
+sudo pip3 install sounddevice
 sudo pip3 install adafruit-circuitpython-servokit
 sudo pip3 install gpiozero
 pip install lgpio

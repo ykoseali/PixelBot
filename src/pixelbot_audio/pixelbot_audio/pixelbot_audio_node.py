@@ -1,3 +1,5 @@
+import os
+
 import rclpy
 from rclpy.node import Node
 
@@ -103,15 +105,29 @@ class TTS_Playsound(Node):
 
         return response
 
-    def play_sound_callback(self, request):
+    def play_sound_callback(self, request, response):
         """
         Service handler allowing to play a sound.
 
-        :param request: See PlaySound message definition.
+        :param request: See PlaySound service definition.
+        :param response: See PlaySound service definition.
         """
 
-        sound_path = get_package_share_directory('pixelbot_audio') + "/sounds/" + request.sound_name
-        playsound(sound_path)
+        sound_path = os.path.join(get_package_share_directory('pixelbot_audio'), "sounds", request.sound_name)
+
+        if not os.path.isfile(sound_path):
+            self.get_logger().info(f"Requested sound not found: {sound_path}")
+            response.success = False
+            return response
+
+        try:
+            playsound(sound_path)
+            response.success = True
+        except Exception as e:
+            self.get_logger().info(f"Could not play sound {sound_path}: {e}")
+            response.success = False
+
+        return response
 
 
 def main(args=None):

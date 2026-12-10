@@ -12,7 +12,7 @@ setup(
         ('share/ament_index/resource_index/packages',
             ['resource/' + package_name]),
         ('share/' + package_name, ['package.xml']),
-        (os.path.join('share', package_name, 'sound'), glob('sound/*.mp3')),
+        (os.path.join('share', package_name, 'sounds'), glob('sounds/*.mp3')),
         (os.path.join('share', package_name, 'voices'), glob('voices/*.onnx')),
         (os.path.join('share', package_name, 'voices'), glob('voices/*.onnx.json')),
     ],
