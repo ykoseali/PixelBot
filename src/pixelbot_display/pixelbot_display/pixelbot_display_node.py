@@ -1,6 +1,8 @@
 import rclpy
 from rclpy.node import Node
 
+from std_msgs.msg import Float32
+
 from pixelbot_msgs.srv import DisplayEmotion
 
 import time
@@ -93,6 +95,32 @@ class Display(Node):
 
         self.AVAILABLE_EMOTIONS = ["surprise", "happy", "sad", "angry", "love", "stars", "wink", "laugh"]
 
+        # --- Breathing mode ---
+        # While a breath level is streamed on the eyes_breathing topic
+        # (0.0 = lungs empty, 1.0 = lungs full), the eyes swell like balloons
+        # on the way in, shrink on the way out, and the screen glows softly at
+        # the top of each breath. When the stream stops, the eyes settle back
+        # to normal and the usual blinking and emotions resume.
+        # Eye size with empty lungs, and with full lungs (as big as fits, with
+        # a small gap between the eyes), where 1.0 is the normal size
+        self.BREATHING_EMPTY_SCALE = 0.5
+        self.BREATHING_FULL_SCALE = min(0.85*self.HEIGHT, 0.46*self.WIDTH)/self.EYE_RADIUS
+        # Background colour with full lungs (white with empty lungs)
+        self.BREATHING_GLOW_COLOR = (200, 230, 255)
+        # How fast the eyes follow the breath, and how long without a breath
+        # level (s) before leaving breathing mode
+        self.BREATHING_FOLLOW_SPEED = 6.0
+        self.BREATHING_TIMEOUT = 0.5
+
+        self.breath_level = 0.0
+        self.last_breath_time = -1.0e9
+        self.breathing_on_screen = False
+        self.breath_scale = 1.0
+        self.breath_glow = 0.0
+        self.breath_blink_frame = -1
+        self.next_breath_blink = 0.0
+        self.last_frame_time = time.monotonic()
+
         # General purpose variables
         self.should_display = True
         self.animation_running = False
@@ -107,6 +135,10 @@ class Display(Node):
 
         # Service to perform desired emotion
         self.emotion_srv = self.create_service(DisplayEmotion, 'display_emotion', self.emotion_callback)
+
+        # Subscription to the breath level, for the breathing eyes
+        self.breathing_subscriber = self.create_subscription(
+            Float32, 'eyes_breathing', self.breathing_callback, 10)
 
         # Initial image on window
         self.window.fill("white")
@@ -357,6 +389,90 @@ class Display(Node):
         self.closed_eye((self.RIGHT_EYE_CENTER_X, self.EYES_CENTER_Y - offset))
         self.closed_eye((self.LEFT_EYE_CENTER_X, self.EYES_CENTER_Y - offset))
 
+    def open_eyes(self):
+        """
+        Draw the resting face: two open round eyes.
+        """
+
+        self.window.fill("white")
+        self.round_eye(self.RIGHT_EYE_CENTER)
+        self.round_eye(self.LEFT_EYE_CENTER)
+
+    def start_breathing(self, now):
+        """
+        Enter breathing mode, interrupting any running animation. A requested
+        emotion stays queued and plays once breathing is over.
+        """
+
+        self.breathing_on_screen = True
+        self.animation_running = False
+        self.counter_animation_frame = 0
+        self.current_emotion = "blinking"
+        self.breath_scale = 1.0
+        self.breath_glow = 0.0
+        self.breath_blink_frame = -1
+        self.next_breath_blink = now + self.time_until_next_blink_refractory()
+
+    def stop_breathing(self):
+        """
+        Leave breathing mode with normal open eyes, and resume blinking.
+        """
+
+        self.breathing_on_screen = False
+        self.open_eyes()
+        pygame.display.flip()
+        self.start_time_animation = time.time()
+
+    def breathing(self, now, dt):
+        """
+        Breathing animation: the eyes grow and shrink with the streamed breath
+        level and the background glows, with a blink now and then. When the
+        stream stops, the eyes ease back to their normal size.
+
+        :param now: Current time (time.monotonic()).
+        :param dt: Time since the previous frame, in seconds.
+        :return: False once the eyes are back to normal, True otherwise.
+        """
+
+        streaming = now - self.last_breath_time < self.BREATHING_TIMEOUT
+        if streaming:
+            target_scale = self.BREATHING_EMPTY_SCALE + \
+                (self.BREATHING_FULL_SCALE - self.BREATHING_EMPTY_SCALE)*self.breath_level
+            target_glow = self.breath_level
+        else:
+            target_scale, target_glow = 1.0, 0.0
+
+        # Follow the target smoothly, whatever the rate of the incoming levels
+        follow = min(1.0, dt*self.BREATHING_FOLLOW_SPEED)
+        self.breath_scale += (target_scale - self.breath_scale)*follow
+        self.breath_glow += (target_glow - self.breath_glow)*follow
+
+        if not streaming and abs(self.breath_scale - 1.0) < 0.01 and self.breath_glow < 0.01:
+            return False
+
+        # Blink now and then, like when breathing normally
+        if self.breath_blink_frame < 0 and now >= self.next_breath_blink:
+            self.breath_blink_frame = 0
+        openness = 1.0
+        if self.breath_blink_frame >= 0:
+            openness = self.BLINKING_ANIMATION_EYES_HEIGHT[self.breath_blink_frame]/self.EYE_RADIUS
+            self.breath_blink_frame += 1
+            if self.breath_blink_frame == len(self.BLINKING_ANIMATION_EYES_HEIGHT):
+                self.breath_blink_frame = -1
+                self.next_breath_blink = now + self.time_until_next_blink_refractory()
+
+        glow = self.breath_glow
+        self.window.fill([int(round(255 + (c - 255)*glow)) for c in self.BREATHING_GLOW_COLOR])
+
+        size = self.EYE_RADIUS*self.breath_scale
+        for center in (self.RIGHT_EYE_CENTER, self.LEFT_EYE_CENTER):
+            eye = pygame.Rect(0, 0, 0, 0)
+            eye.size = (size, size*openness)
+            eye.center = center
+            pygame.draw.ellipse(self.window, "black", eye)
+
+        return True
+
 
     def timer_callback(self):
         """
@@ -367,7 +483,20 @@ class Display(Node):
         for event in pygame.event.get():
             if event.type == KEYDOWN and event.key == K_ESCAPE:
                 self.should_display = False
-    
+
+        now = time.monotonic()
+        dt = now - self.last_frame_time
+        self.last_frame_time = now
+
+        # Breathing mode takes over the screen while a breath level is streamed
+        if self.breathing_on_screen or now - self.last_breath_time < self.BREATHING_TIMEOUT:
+            if not self.breathing_on_screen:
+                self.start_breathing(now)
+            if self.breathing(now, dt):
+                pygame.display.flip()
+                return
+            self.stop_breathing()
+
         # Delay between each emotion animation:
         # Either time based or request based
         if self.animation_running == False and (time.time() - self.start_time_animation > self.ANIMATION_INTERVAL or self.desired_emotion != "blinking"):
@@ -405,12 +534,18 @@ class Display(Node):
             self.counter_animation_frame += 1
             animation_lenght = self.ANIMATION_LENGTHS[self.current_emotion]
             if self.counter_animation_frame == animation_lenght:
+                finished_emotion = self.current_emotion
                 self.counter_animation_frame = 0
                 self.animation_running = False
 
                 # If no emotion request since the last request, go back to blinking
                 # If emotion request since the last request, next emotion is the new requested emotion
                 self.current_emotion = self.desired_emotion
+
+                # Don't leave the last frame of a face (tiny hearts or stars,
+                # closed eyes) on screen until the next blink: open the eyes
+                if finished_emotion != "blinking" and self.desired_emotion == "blinking":
+                    self.open_eyes()
 
                 self.start_time_animation = time.time()
 
@@ -432,6 +567,17 @@ class Display(Node):
             response.success = False
 
         return response
+
+    def breathing_callback(self, msg):
+        """
+        Receive the current breath level for the breathing eyes.
+
+        :param msg: Breath level, from 0.0 (lungs empty) to 1.0 (lungs full).
+        """
+
+        if np.isfinite(msg.data):
+            self.breath_level = min(max(msg.data, 0.0), 1.0)
+            self.last_breath_time = time.monotonic()
 
     def stop_pygame(self):
         """

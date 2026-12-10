@@ -2,7 +2,12 @@
 
 ## Overview
 
-This package shows a demo of PixelBot capabilities. 
+This package runs a play session of about 5 minutes between PixelBot and a child, using its two buttons:
+
+- **Left button: positive affirmations.** Each press, PixelBot says one of 100 affirmations, picked at random but never repeated until all of them have been said. At the same time it does one of 7 celebrations (wave, cheer, hug, dance, superhero, fly, wow), each with its own eye animation and arm and ear moves.
+- **Right button: guided breathing.** A breathing session of about 2 minutes (intro, 9 breaths, ending). As PixelBot breathes in, its arms rise, its ears stand up, its eyes swell and the screen glows blue; as it breathes out, everything floats back down.
+
+Button presses are ignored until PixelBot has finished moving and talking.
 
 ### License
 
@@ -47,7 +52,21 @@ ros2 launch pixelbot_interaction pixelbot_interaction.launch.py
 
 ### pixelbot_interaction_node
 
-This node uses the other PixelBot packages and shows a demo of PixelBot capabilities.
+This node runs the play session described above. Everything you may want to change is at the top of [pixelbot_interaction_node.py](pixelbot_interaction/pixelbot_interaction_node.py), under `EASY-TO-EDIT SETTINGS`: which button does what, the affirmations, the celebrations, the breathing lines and timings, and how far the arms and ears move. At startup the node logs the number of affirmations and the length of the breathing session.
+
+#### Subscribed Topics
+
+* **`buttons_state`** ([std_msgs/UInt8MultiArray](https://docs.ros2.org/latest/api/std_msgs/msg/UInt8MultiArray.html)): state of the [right, left] buttons.
+* **`recognizer_is_active`** ([std_msgs/Bool](https://docs.ros2.org/latest/api/std_msgs/msg/Bool.html)): published by the audio node, False while it is speaking, to know when PixelBot is done talking.
+
+#### Published Topics
+
+* **`tts_input`** ([std_msgs/String](https://docs.ros2.org/latest/api/std_msgs/msg/String.html)): what PixelBot says.
+* **`eyes_breathing`** ([std_msgs/Float32](https://docs.ros2.org/latest/api/std_msgs/msg/Float32.html)): breath level for the breathing eyes, during the breathing session.
+
+#### Services Used
+
+* **`display_emotion`** and **`motors_movement`**: eye animations, and smooth moves of the arms and ears (20 updates per second).
 
 ## Bugs & Feature Requests
 
