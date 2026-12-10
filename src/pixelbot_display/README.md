@@ -72,7 +72,7 @@ Display facial animations on the robot's LCD.
 
 * **`eyes_breathing`** ([std_msgs/Float32](https://docs.ros2.org/latest/api/std_msgs/msg/Float32.html))
 
-	Breathing eyes. While a breath level is published (0.0 = lungs empty, 1.0 = lungs full), the eyes grow and shrink with it, the screen glows blue at the top of each breath, and the eyes still blink now and then. Publish it continuously (e.g. 20 times per second): half a second after the last message, the eyes ease back to normal and the usual animations resume. An emotion requested in the meantime plays afterwards. For example:
+	Breathing eyes. While a breath level is published (0.0 = lungs empty, 1.0 = lungs full), the eyes grow and shrink with it, the screen glows blue at the top of each breath, and the eyes still blink now and then. Publish it continuously (e.g. 20 times per second): one second after the last message, the eyes ease back to normal and the usual animations resume. An emotion requested in the meantime plays afterwards. For example:
     ```
 	ros2 topic pub -r 20 /eyes_breathing std_msgs/msg/Float32 "data: 1.0"
     ```

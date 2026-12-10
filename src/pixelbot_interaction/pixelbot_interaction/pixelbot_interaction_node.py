@@ -14,12 +14,10 @@ import math
 import random
 import time
 
+from pixelbot_msgs.srv import DisplayEmotion, MotorsMovement
 import rclpy
 from rclpy.node import Node
-
 from std_msgs.msg import Bool, Float32, String, UInt8MultiArray
-
-from pixelbot_msgs.srv import DisplayEmotion, MotorsMovement
 
 
 # ---------------------------------------------------------------------------
@@ -27,13 +25,15 @@ from pixelbot_msgs.srv import DisplayEmotion, MotorsMovement
 # ---------------------------------------------------------------------------
 
 # Which button does what: "left" or "right"
-AFFIRMATION_BUTTON = "left"
-BREATHING_BUTTON = "right"
+AFFIRMATION_BUTTON = 'left'
+BREATHING_BUTTON = 'right'
 
 # --- How moves are written ------------------------------------------------
 # Every move uses pose(), with easy numbers in degrees:
 #   right_arm, left_arm: how far the arm is raised.
-#       0 = hanging down, 90 = as high as it goes.
+#       0 = hanging down, 90 = as high as the servos go. Moves stop at 85 to
+#       spare the servos: lower them if the arms hit the body or the servos
+#       buzz.
 #   ears_down: how far the ears droop, the way they do when PixelBot is sad.
 #       0 = standing straight, negative = a little the other way.
 #   ears_tilt: lean both ears to the same side (for wiggles).
@@ -66,113 +66,113 @@ def wiggle(times, seconds, a, b):
 # affirmations last well over 5 minutes.
 AFFIRMATIONS = [
     # Being yourself
-    "You are braver than you think!",
-    "You make the world a better place just by being in it.",
-    "You are kind, smart, and important.",
-    "You are enough, just as you are.",
-    "You are one of a kind!",
-    "You belong here.",
-    "You are loved.",
-    "You are really good at being you!",
-    "Being yourself is your superpower!",
-    "You are amazing, from your head to your toes!",
-    "You shine in your own special way.",
-    "You are important to the people around you.",
-    "You see the world in your own amazing way.",
-    "You are bright, bold, and brilliant!",
-    "Every day is a chance to shine.",
+    'You are braver than you think!',
+    'You make the world a better place just by being in it.',
+    'You are kind, smart, and important.',
+    'You are enough, just as you are.',
+    'You are one of a kind!',
+    'You belong here.',
+    'You are loved.',
+    'You are really good at being you!',
+    'Being yourself is your superpower!',
+    'You are amazing, from your head to your toes!',
+    'You shine in your own special way.',
+    'You are important to the people around you.',
+    'You see the world in your own amazing way.',
+    'You are bright, bold, and brilliant!',
+    'Every day is a chance to shine.',
     # Learning and mistakes
-    "Mistakes help you learn. You are doing great!",
+    'Mistakes help you learn. You are doing great!',
     "It's okay to make mistakes. That's how we grow.",
-    "You are growing and learning every day.",
-    "You can learn anything, step by step.",
-    "Every try makes you stronger.",
-    "You can always try again.",
-    "Your questions are great questions!",
-    "You are curious and creative.",
-    "You make learning look fun!",
-    "You are a fantastic thinker.",
-    "You are a super problem solver!",
-    "Your brain is amazing!",
+    'You are growing and learning every day.',
+    'You can learn anything, step by step.',
+    'Every try makes you stronger.',
+    'You can always try again.',
+    'Your questions are great questions!',
+    'You are curious and creative.',
+    'You make learning look fun!',
+    'You are a fantastic thinker.',
+    'You are a super problem solver!',
+    'Your brain is amazing!',
     "You notice the little things, and that's special.",
     # Courage
-    "You can do hard things.",
-    "You are strong, inside and out.",
+    'You can do hard things.',
+    'You are strong, inside and out.',
     "You never give up. That's awesome!",
-    "You can handle this, one step at a time.",
-    "You are brave enough to try new things.",
-    "You can turn a hard day around.",
-    "You make hard things look easy!",
-    "You are calm, brave, and strong.",
-    "You can stay calm, even when things feel big.",
-    "You can do anything you set your mind to.",
+    'You can handle this, one step at a time.',
+    'You are brave enough to try new things.',
+    'You can turn a hard day around.',
+    'You make hard things look easy!',
+    'You are calm, brave, and strong.',
+    'You can stay calm, even when things feel big.',
+    'You can do anything you set your mind to.',
     "You've got this!",
-    "You are full of courage!",
-    "You can be brave and gentle at the same time.",
-    "You handle surprises like a pro!",
+    'You are full of courage!',
+    'You can be brave and gentle at the same time.',
+    'You handle surprises like a pro!',
     # Feelings
-    "Your feelings are important.",
+    'Your feelings are important.',
     "It's okay to take your time.",
     "It's okay to ask for help.",
-    "You can be gentle with yourself.",
-    "You can be proud of yourself today.",
-    "You can take a deep breath and start again.",
-    "You can calm your body with big breaths.",
-    "You can rest when you need to.",
-    "You can be a good friend to yourself.",
+    'You can be gentle with yourself.',
+    'You can be proud of yourself today.',
+    'You can take a deep breath and start again.',
+    'You can calm your body with big breaths.',
+    'You can rest when you need to.',
+    'You can be a good friend to yourself.',
     # Kindness and friends
-    "You are a great friend.",
-    "You have a big, kind heart.",
+    'You are a great friend.',
+    'You have a big, kind heart.',
     "You choose kindness, and that's amazing.",
-    "You are patient and kind.",
-    "You make other people smile.",
-    "You are a good listener.",
-    "You are thoughtful and caring.",
-    "You are a wonderful helper.",
-    "You are a great team player.",
-    "Your friends are lucky to have you.",
-    "People can count on you.",
-    "You are a great example for others.",
-    "You make good choices.",
-    "You make the people around you feel special.",
-    "Your kindness spreads to everyone around you.",
-    "You make kindness look easy.",
+    'You are patient and kind.',
+    'You make other people smile.',
+    'You are a good listener.',
+    'You are thoughtful and caring.',
+    'You are a wonderful helper.',
+    'You are a great team player.',
+    'Your friends are lucky to have you.',
+    'People can count on you.',
+    'You are a great example for others.',
+    'You make good choices.',
+    'You make the people around you feel special.',
+    'Your kindness spreads to everyone around you.',
+    'You make kindness look easy.',
     # Ideas
-    "Your ideas matter.",
-    "You have amazing ideas.",
-    "Your imagination is wonderful!",
-    "You have a beautiful mind.",
-    "You are a great explorer!",
-    "You are full of great surprises!",
+    'Your ideas matter.',
+    'You have amazing ideas.',
+    'Your imagination is wonderful!',
+    'You have a beautiful mind.',
+    'You are a great explorer!',
+    'You are full of great surprises!',
     # Joy
-    "Your smile can light up a whole room.",
-    "You bring sunshine wherever you go.",
-    "You are a shining star!",
-    "You are so much fun to be with.",
-    "Your laugh is wonderful!",
-    "You make me so happy!",
-    "Today is going to be a great day.",
-    "You light up my circuits!",
+    'Your smile can light up a whole room.',
+    'You bring sunshine wherever you go.',
+    'You are a shining star!',
+    'You are so much fun to be with.',
+    'Your laugh is wonderful!',
+    'You make me so happy!',
+    'Today is going to be a great day.',
+    'You light up my circuits!',
     "Even robots think you're awesome!",
     "Beep boop! That means you're amazing in robot language!",
-    "You are a real champion!",
-    "You make the world more colorful!",
-    "You are a star in my robot eyes!",
+    'You are a real champion!',
+    'You make the world more colorful!',
+    'You are a star in my robot eyes!',
     "My robot heart is happy when you're here!",
-    "Your kindness makes my gears spin!",
-    "You are as cool as a cucumber!",
-    "You can make today awesome!",
+    'Your kindness makes my gears spin!',
+    'You are as cool as a cucumber!',
+    'You can make today awesome!',
     # Encouragement
-    "I believe in you!",
-    "I am so proud of you!",
-    "You can do it, I know you can!",
+    'I believe in you!',
+    'I am so proud of you!',
+    'You can do it, I know you can!',
     "You're doing a great job today.",
     "You're doing amazing, keep it up!",
     "Look how far you've come!",
-    "Your hard work really shows.",
+    'Your hard work really shows.',
     "You did your best, and that's what counts.",
-    "You can make a difference.",
-    "Your voice deserves to be heard.",
+    'You can make a difference.',
+    'Your voice deserves to be heard.',
 ]
 
 # The celebrations PixelBot does while saying an affirmation. They take turns
@@ -182,21 +182,21 @@ AFFIRMATIONS = [
 # Keep each one about 3 to 4 seconds long.
 CELEBRATIONS = {
     # Waves with the right arm, ears wiggling
-    "wave": ("love", [
+    'wave': ('love', [
         (0.5, pose(right_arm=75, left_arm=15, ears_tilt=12)),
         *wiggle(6, 0.35, pose(right_arm=85, left_arm=15, ears_tilt=-12),
                 pose(right_arm=65, left_arm=15, ears_tilt=12)),
         (0.7, REST),
     ]),
     # Both arms up high and pumping, ears flapping
-    "cheer": ("stars", [
-        (0.4, pose(right_arm=90, left_arm=90, ears_tilt=20)),
+    'cheer': ('stars', [
+        (0.4, pose(right_arm=85, left_arm=85, ears_tilt=20)),
         *wiggle(10, 0.25, pose(right_arm=60, left_arm=60, ears_tilt=-20),
-                pose(right_arm=90, left_arm=90, ears_tilt=20)),
+                pose(right_arm=85, left_arm=85, ears_tilt=20)),
         (0.6, REST),
     ]),
     # Arms reach out for a hug and sway, ears soft
-    "hug": ("love", [
+    'hug': ('love', [
         (0.7, pose(right_arm=55, left_arm=55, ears_down=15)),
         *wiggle(4, 0.5, pose(right_arm=65, left_arm=45, ears_down=15, ears_tilt=12),
                 pose(right_arm=45, left_arm=65, ears_down=15, ears_tilt=-12)),
@@ -204,29 +204,29 @@ CELEBRATIONS = {
         (0.7, REST),
     ]),
     # Arms take turns going up and down, ears bopping along
-    "dance": ("laugh", [
+    'dance': ('laugh', [
         *wiggle(8, 0.4, pose(right_arm=70, left_arm=10, ears_tilt=18),
                 pose(right_arm=10, left_arm=70, ears_tilt=-18)),
         (0.6, REST),
     ]),
     # Superhero pose: right arm straight up, ears tall, then a proud ear wiggle
-    "superhero": ("wink", [
-        (0.35, pose(right_arm=90, ears_down=-10)),
+    'superhero': ('wink', [
+        (0.35, pose(right_arm=85, ears_down=-10)),
         (1.2, HOLD),
-        *wiggle(4, 0.25, pose(right_arm=90, ears_tilt=15),
-                pose(right_arm=90, ears_tilt=-15)),
+        *wiggle(4, 0.25, pose(right_arm=85, ears_tilt=15),
+                pose(right_arm=85, ears_tilt=-15)),
         (0.7, REST),
     ]),
     # Flaps both arms like wings, ears flapping too
-    "fly": ("happy", [
+    'fly': ('happy', [
         *wiggle(10, 0.3, pose(right_arm=60, left_arm=60, ears_down=20),
                 pose(right_arm=20, left_arm=20)),
         (0.6, REST),
     ]),
     # Wow! Arms shoot up, ears perk, then a happy shake
-    "wow": ("surprise", [
-        (0.25, pose(right_arm=80, left_arm=80, ears_down=-10)),
-        (1.3, HOLD),
+    'wow': ('surprise', [
+        (0.35, pose(right_arm=80, left_arm=80, ears_down=-10)),
+        (1.2, HOLD),
         *wiggle(4, 0.2, pose(right_arm=80, left_arm=80, ears_tilt=15),
                 pose(right_arm=80, left_arm=80, ears_tilt=-15)),
         (0.8, REST),
@@ -247,36 +247,39 @@ BREATH_ARM_LIFT = 80
 BREATH_EARS_RELAXED = 20
 
 BREATHING_INTRO = "Let's breathe together! Sit up tall, relax your shoulders, and copy me."
-INTRO_SECONDS = 7.0     # the first breath starts this long after the press
+# The first breath starts this long after the press. The intro takes about 6 s
+# to say, plus the time the Raspberry Pi needs to prepare the speech.
+INTRO_SECONDS = 9.0
 
 # What PixelBot says at the start of each part of a breath: (in, hold, out).
 # One line = one breath of 12 seconds, so 9 lines + intro + ending = about
-# 2 minutes. Add or remove lines to change the length. Keep each sentence short
-# enough to say within its part of the breath (about 2.5 words per second).
+# 2 minutes. Add or remove lines to change the length.
+# Each line must finish before the next part of the breath. PixelBot says
+# about 2.5 words per second, so keep "in" lines to about 6 words (under 3 s).
 BREATHS = [
-    ("Breathe in slowly through your nose.", "Hold it.",
-     "And breathe out through your mouth."),
-    ("Breathe in, and lift your arms with me.", "Hold.",
-     "Breathe out, and let your arms float down."),
-    ("Smell a beautiful flower.", "Hold.",
-     "Now blow out the birthday candles."),
-    ("Fill your tummy like a big balloon.", "Hold it.",
-     "Let the air out, nice and slow."),
-    ("Breathe in, nice and slow.", "Hold.",
+    ('Breathe in through your nose.', 'Hold it.',
+     'And breathe out through your mouth.'),
+    ('Breathe in and lift your arms.', 'Hold.',
+     'Breathe out, and let your arms float down.'),
+    ('Smell a beautiful flower.', 'Hold.',
+     'Now blow out the birthday candles.'),
+    ('Fill your tummy like a big balloon.', 'Hold it.',
+     'Let the air out, nice and slow.'),
+    ('Breathe in, nice and slow.', 'Hold.',
      "And breathe out. You're doing great."),
-    ("Smell the yummy soup.", "Hold.",
-     "Now blow on it to cool it down."),
-    ("Breathe in all the calm.", "Hold it.",
-     "Breathe out all the worries."),
-    ("Breathe in, big and deep.", "Hold.",
-     "And breathe out, slow and soft."),
-    ("One last big breath in.", "Hold it.",
-     "And let it all out."),
+    ('Smell the yummy soup.', 'Hold.',
+     'Now blow on it to cool it down.'),
+    ('Breathe in all the calm.', 'Hold it.',
+     'Breathe out all the worries.'),
+    ('Breathe in, big and deep.', 'Hold.',
+     'And breathe out, slow and soft.'),
+    ('One last big breath in.', 'Hold it.',
+     'And let it all out.'),
 ]
 
-BREATHING_OUTRO = ("Wonderful! You did it! How does your body feel now? "
-                   "Calm and cozy, I hope. Great job!")
-OUTRO_CELEBRATION = "hug"   # one of the CELEBRATIONS above
+BREATHING_OUTRO = ('Wonderful! You did it! How does your body feel now? '
+                   'Calm and cozy, I hope. Great job!')
+OUTRO_CELEBRATION = 'hug'   # one of the CELEBRATIONS above
 
 # Speech takes a moment to start, so each breathing line is sent this early
 SPEECH_HEAD_START = 0.3
@@ -296,7 +299,8 @@ class ShuffleBag:
         self.bag = []
         self.last = None
 
-    def next(self):
+    def pick(self):
+        """Hand out the next item."""
         if not self.bag:
             self.bag = self.items[:]
             random.shuffle(self.bag)
@@ -313,8 +317,9 @@ class ShuffleBag:
 
 class Routine:
     """
-    A timed performance: lines to say, eye animations, and servo poses
-    (plus, while breathing, the breath level shown by the eyes).
+    A timed performance: lines to say, eye animations, and servo poses.
+
+    While breathing, it also carries the breath level shown by the eyes.
     Poses are eased smoothly from one keyframe to the next.
     """
 
@@ -371,14 +376,14 @@ def affirmation_routine(start_pose, text, celebration):
 
 
 def breathing_routine(start_pose):
-    """The guided breathing session."""
+    """Build the guided breathing session."""
     empty = pose(ears_down=BREATH_EARS_RELAXED)
     full = pose(right_arm=BREATH_ARM_LIFT, left_arm=BREATH_ARM_LIFT)
     routine = Routine(start_pose)
 
     # Intro: a little hello, then settle into position for the first breath
     routine.say(BREATHING_INTRO)
-    routine.eyes("happy")
+    routine.eyes('happy')
     routine.moves([
         (0.6, pose(right_arm=30, left_arm=30, ears_tilt=12)),
         *wiggle(3, 0.4, pose(right_arm=30, left_arm=30, ears_tilt=-12),
@@ -411,12 +416,12 @@ def breathing_routine(start_pose):
 class Interaction(Node):
 
     # Index of each button in the buttons_state message: [right, left]
-    BUTTON_INDEX = {"right": 0, "left": 1}
+    BUTTON_INDEX = {'right': 0, 'left': 1}
 
     # Seconds between two servo updates (20 per second, for smooth moves)
     TICK = 0.05
 
-    EYE_ANIMATIONS = ["happy", "sad", "angry", "surprise", "love", "stars", "wink", "laugh"]
+    EYE_ANIMATIONS = ['happy', 'sad', 'angry', 'surprise', 'love', 'stars', 'wink', 'laugh']
 
     def __init__(self):
         super().__init__('pixelbot_interaction_node')
@@ -477,6 +482,8 @@ class Interaction(Node):
                 raise ValueError(f'Button "{name}" should be "left" or "right"')
         if AFFIRMATION_BUTTON == BREATHING_BUTTON:
             raise ValueError('AFFIRMATION_BUTTON and BREATHING_BUTTON must be different')
+        if not AFFIRMATIONS or not CELEBRATIONS:
+            raise ValueError('AFFIRMATIONS and CELEBRATIONS must not be empty')
         if OUTRO_CELEBRATION not in CELEBRATIONS:
             raise ValueError(f'OUTRO_CELEBRATION "{OUTRO_CELEBRATION}" is not in CELEBRATIONS')
         for name, (emotion, _) in CELEBRATIONS.items():
@@ -512,8 +519,19 @@ class Interaction(Node):
     def is_busy(self):
         return self.routine is not None or self.is_speaking()
 
+    def service_ready(self, client):
+        """Check that a service is still there, with a warning (every 5 s at most) if not."""
+        if client.service_is_ready():
+            return True
+        self.get_logger().warning(
+            f'{client.srv_name} service not available: is its node still running?',
+            throttle_duration_sec=5.0)
+        return False
+
     def show_emotion(self, emotion):
         """Play an eye animation on the screen."""
+        if not self.service_ready(self.display_emotion_cli):
+            return
         request = DisplayEmotion.Request()
         request.desired_emotion = emotion
         self.display_emotion_cli.call_async(request)
@@ -528,7 +546,7 @@ class Interaction(Node):
         """Move both arms and both ears (only sent when an angle changes)."""
         self.current_pose = servo_pose
         angles = [int(round(min(180.0, max(0.0, a)))) for a in servo_pose]
-        if angles == self.sent_angles:
+        if angles == self.sent_angles or not self.service_ready(self.motors_movement_cli):
             return
         request = MotorsMovement.Request()
         request.body_parts = ['right_arm', 'left_arm', 'right_antenna', 'left_antenna']
@@ -573,8 +591,8 @@ class Interaction(Node):
             self.routine = None
 
     def start_affirmation(self):
-        text = self.affirmations.next()
-        celebration = self.celebrations.next()
+        text = self.affirmations.pick()
+        celebration = self.celebrations.pick()
         self.get_logger().info(
             f'Affirmation {self.affirmations.used()}/{len(AFFIRMATIONS)} ({celebration}): {text}')
         self.start('Affirmation', affirmation_routine(self.current_pose, text, celebration))
@@ -587,8 +605,9 @@ class Interaction(Node):
 
     def buttons_callback(self, msg):
         """
-        Receive the buttons' state and start a routine when a button goes
-        from released to pressed.
+        Receive the buttons' state.
+
+        Start a routine when a button goes from released to pressed.
         """
         current_state = list(msg.data)
         pressed = {name: self.previous_state[i] == 0 and current_state[i] == 1

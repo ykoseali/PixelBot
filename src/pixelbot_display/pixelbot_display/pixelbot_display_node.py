@@ -41,6 +41,8 @@ class Display(Node):
         self.RIGHT_EYE_CENTER = (self.RIGHT_EYE_CENTER_X, self.EYES_CENTER_Y)
         self.LEFT_EYE_CENTER = (self.LEFT_EYE_CENTER_X, self.EYES_CENTER_Y)
         self.EYE_RADIUS = 0.75*self.HEIGHT
+        # Widest an eye can be while leaving a gap between the two eyes
+        self.MAX_EYE_WIDTH = 0.46*self.WIDTH
         self.PROCESSING_STATE_INTERVAL = 2
 
         self.BLINKING_ANIMATION_EYES_HEIGHT = np.concatenate((np.linspace(self.EYE_RADIUS, 0, num=10),
@@ -104,13 +106,14 @@ class Display(Node):
         # Eye size with empty lungs, and with full lungs (as big as fits, with
         # a small gap between the eyes), where 1.0 is the normal size
         self.BREATHING_EMPTY_SCALE = 0.5
-        self.BREATHING_FULL_SCALE = min(0.85*self.HEIGHT, 0.46*self.WIDTH)/self.EYE_RADIUS
+        self.BREATHING_FULL_SCALE = min(0.85*self.HEIGHT, self.MAX_EYE_WIDTH)/self.EYE_RADIUS
         # Background colour with full lungs (white with empty lungs)
         self.BREATHING_GLOW_COLOR = (200, 230, 255)
         # How fast the eyes follow the breath, and how long without a breath
-        # level (s) before leaving breathing mode
+        # level (s) before leaving breathing mode (long enough to ride out a
+        # short hiccup of the node sending the levels)
         self.BREATHING_FOLLOW_SPEED = 6.0
-        self.BREATHING_TIMEOUT = 0.5
+        self.BREATHING_TIMEOUT = 1.0
 
         self.breath_level = 0.0
         self.last_breath_time = -1.0e9
@@ -198,8 +201,11 @@ class Display(Node):
         :param left_eye: Pygame Rect object representing the left eye.
         """
 
-        self.right_eye.size = self.SURPRISED_ANIMATION_EYES_RADIUS[self.counter_animation_frame], self.SURPRISED_ANIMATION_EYES_RADIUS[self.counter_animation_frame]
-        self.left_eye.size = self.SURPRISED_ANIMATION_EYES_RADIUS[self.counter_animation_frame], self.SURPRISED_ANIMATION_EYES_RADIUS[self.counter_animation_frame]
+        # Eyes too big for the screen's width stretch taller instead of
+        # wider, so they never touch each other
+        size = self.SURPRISED_ANIMATION_EYES_RADIUS[self.counter_animation_frame]
+        self.right_eye.size = min(size, self.MAX_EYE_WIDTH), size
+        self.left_eye.size = min(size, self.MAX_EYE_WIDTH), size
 
         self.right_eye.center = self.RIGHT_EYE_CENTER
         self.left_eye.center = self.LEFT_EYE_CENTER
@@ -390,34 +396,28 @@ class Display(Node):
         self.closed_eye((self.LEFT_EYE_CENTER_X, self.EYES_CENTER_Y - offset))
 
     def open_eyes(self):
-        """
-        Draw the resting face: two open round eyes.
-        """
-
-        self.window.fill("white")
+        """Draw the resting face: two open round eyes."""
+        self.window.fill('white')
         self.round_eye(self.RIGHT_EYE_CENTER)
         self.round_eye(self.LEFT_EYE_CENTER)
 
     def start_breathing(self, now):
         """
-        Enter breathing mode, interrupting any running animation. A requested
-        emotion stays queued and plays once breathing is over.
-        """
+        Enter breathing mode, interrupting any running animation.
 
+        A requested emotion stays queued and plays once breathing is over.
+        """
         self.breathing_on_screen = True
         self.animation_running = False
         self.counter_animation_frame = 0
-        self.current_emotion = "blinking"
+        self.current_emotion = 'blinking'
         self.breath_scale = 1.0
         self.breath_glow = 0.0
         self.breath_blink_frame = -1
         self.next_breath_blink = now + self.time_until_next_blink_refractory()
 
     def stop_breathing(self):
-        """
-        Leave breathing mode with normal open eyes, and resume blinking.
-        """
-
+        """Leave breathing mode with normal open eyes, and resume blinking."""
         self.breathing_on_screen = False
         self.open_eyes()
         pygame.display.flip()
@@ -425,15 +425,16 @@ class Display(Node):
 
     def breathing(self, now, dt):
         """
-        Breathing animation: the eyes grow and shrink with the streamed breath
-        level and the background glows, with a blink now and then. When the
-        stream stops, the eyes ease back to their normal size.
+        Breathing animation, following the streamed breath level.
+
+        The eyes grow and shrink with the breath and the background glows,
+        with a blink now and then. When the stream stops, the eyes ease back
+        to their normal size.
 
         :param now: Current time (time.monotonic()).
         :param dt: Time since the previous frame, in seconds.
         :return: False once the eyes are back to normal, True otherwise.
         """
-
         streaming = now - self.last_breath_time < self.BREATHING_TIMEOUT
         if streaming:
             target_scale = self.BREATHING_EMPTY_SCALE + \
@@ -469,7 +470,7 @@ class Display(Node):
             eye = pygame.Rect(0, 0, 0, 0)
             eye.size = (size, size*openness)
             eye.center = center
-            pygame.draw.ellipse(self.window, "black", eye)
+            pygame.draw.ellipse(self.window, 'black', eye)
 
         return True
 
@@ -544,7 +545,7 @@ class Display(Node):
 
                 # Don't leave the last frame of a face (tiny hearts or stars,
                 # closed eyes) on screen until the next blink: open the eyes
-                if finished_emotion != "blinking" and self.desired_emotion == "blinking":
+                if finished_emotion != 'blinking' and self.desired_emotion == 'blinking':
                     self.open_eyes()
 
                 self.start_time_animation = time.time()
@@ -574,7 +575,6 @@ class Display(Node):
 
         :param msg: Breath level, from 0.0 (lungs empty) to 1.0 (lungs full).
         """
-
         if np.isfinite(msg.data):
             self.breath_level = min(max(msg.data, 0.0), 1.0)
             self.last_breath_time = time.monotonic()

@@ -76,7 +76,12 @@ class TTS_Playsound(Node):
         recognizer_state_msg.data = False
         self.recognizer_state_publisher.publish(recognizer_state_msg)
 
-        self.speak(msg.data)
+        # A problem with the speaker must not stop this node, or PixelBot
+        # would stay silent for the rest of the session
+        try:
+            self.speak(msg.data)
+        except Exception as e:  # noqa: B902
+            self.get_logger().error(f'Could not say "{msg.data}": {e}')
 
         # Reactivate speech recognizer
         recognizer_state_msg = Bool()
